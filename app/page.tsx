@@ -1,96 +1,87 @@
 "use client";
-
 import { useState } from "react";
-import ProductCard from "@/components/ProductCard";
+import ProductCard, { Product, qtyError } from "@/components/ProductCard";
 import SummaryCard, { calculate } from "@/components/SummaryCard";
-import { PRODUCTS } from "@/components/products";
+
+const products: Product[] = [
+  { id: "cake", name: "เค้กเนยสด", price: 250, icon: "🍰" },
+  { id: "cookie", name: "คุกกี้เนย", price: 120, icon: "🍪" },
+  { id: "brownie", name: "บราวนี่", price: 150, icon: "🍫" },
+];
+const button = "w-full min-h-12 rounded-full font-bold disabled:opacity-40";
+const primary = `${button} bg-rose-800 text-white`;
 
 export default function Home() {
-  const [step, setStep] = useState<"order" | "summary" | "done">("order");
+  const [step, setStep] = useState(1);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [method, setMethod] = useState<"pickup" | "delivery">("pickup");
   const [address, setAddress] = useState("");
-  const [code, setCode] = useState("");
+  const [orderId, setOrderId] = useState("");
 
-  const lines = PRODUCTS.map((p) => ({ name: p.name, price: p.price, qty: Number(qty[p.id] || 0) }))
-    .filter((l) => l.qty > 0);
-  const invalid = Object.values(qty).some(
-    (v) => v !== "" && (Number(v) <= 0 || !Number.isInteger(Number(v)))
-  );
-  const t = calculate(lines);
-  const needAddress = method === "delivery" && address.trim() === "";
-  const canNext = lines.length > 0 && !invalid && !needAddress;
-  const primary = "min-h-12 w-full rounded-full bg-cherry px-4 font-medium text-white disabled:opacity-40";
+  const items = products
+    .map((p) => ({ ...p, n: Number(qty[p.id] || 0) }))
+    .filter((p) => p.n > 0 && Number.isInteger(p.n));
+  const total = items.reduce((sum, p) => sum + p.n * p.price, 0);
+  const hasError = products.some((p) => qtyError(qty[p.id] ?? ""));
+  const valid = total > 0 && !hasError && (method === "pickup" || address.trim() !== "");
+  const methodText = method === "pickup" ? "รับที่จุดจำหน่าย" : "จัดส่ง";
 
-  const go = (s: typeof step) => { setStep(s); window.scrollTo(0, 0); };
-  const confirm = () => { setCode(`STVC-${Date.now().toString().slice(-6)}`); go("done"); };
-  const reset = () => { setQty({}); setMethod("pickup"); setAddress(""); go("order"); };
+  function go(n: number) { setStep(n); window.scrollTo(0, 0); }
+  function confirm() {
+    setOrderId("STVC-" + Date.now().toString().slice(-6));
+    go(3);
+  }
+  function reset() { setQty({}); setAddress(""); setMethod("pickup"); go(1); }
 
   return (
-    <main className="mx-auto min-h-dvh max-w-[430px] px-4 pb-8">
-      <header className="-mx-4 mb-4 rounded-b-3xl bg-cherry px-5 py-6 text-white">
-        <h1 className="text-2xl font-medium">STVC New Year Treats</h1>
-        <p className="text-butter">
-          {step === "order" ? "จองเบเกอรี่ปีใหม่" : step === "summary" ? "สรุปยอดและชำระเงิน" : "ยืนยันคำสั่งซื้อ"}
-        </p>
+    <main className="mx-auto max-w-[390px] space-y-4 p-4">
+      <header className="rounded-3xl bg-rose-800 p-5 text-white">
+        <h1 className="text-2xl font-bold">STVC New Year Treats</h1>
+        <p>{["สั่งจองเบเกอรี่ปีใหม่", "สรุปยอดและชำระเงิน", "ยืนยันคำสั่งซื้อ"][step - 1]}</p>
       </header>
 
-      {step === "order" && (
-        <section className="space-y-3">
-          {PRODUCTS.map((p) => (
-            <ProductCard key={p.id} name={p.name} price={p.price} icon={p.icon}
-              value={qty[p.id] ?? ""} onChange={(v) => setQty((q) => ({ ...q, [p.id]: v }))} />
+      {step === 1 && (<>
+        {products.map((p) => (
+          <ProductCard key={p.id} product={p} value={qty[p.id] ?? ""}
+            onChange={(v) => setQty({ ...qty, [p.id]: v })} />
+        ))}
+        <div className="grid grid-cols-2 gap-2">
+          {(["pickup", "delivery"] as const).map((m) => (
+            <button key={m} onClick={() => setMethod(m)} aria-pressed={method === m}
+              className={`${button} border-2 border-rose-800 ${method === m ? "bg-rose-200" : "bg-white"}`}>
+              {m === "pickup" ? "รับที่จุดจำหน่าย" : "จัดส่ง"}
+            </button>
           ))}
-          <fieldset className="grid grid-cols-2 gap-2">
-            <legend className="mb-2 font-medium">วิธีรับสินค้า</legend>
-            {([["pickup", "รับที่จุดจำหน่าย"], ["delivery", "จัดส่ง"]] as const).map(([v, label]) => (
-              <button key={v} type="button" aria-pressed={method === v} onClick={() => setMethod(v)}
-                className={`min-h-12 rounded-xl border-2 px-2 text-sm ${method === v ? "border-cherry bg-cherry/10 font-medium" : "border-transparent bg-white"}`}>
-                {label}
-              </button>
-            ))}
-          </fieldset>
-          {method === "delivery" && (
-            <textarea value={address} onChange={(e) => setAddress(e.target.value)} rows={3}
-              placeholder="ที่อยู่จัดส่ง" aria-label="ที่อยู่จัดส่ง" className="w-full rounded-xl bg-white p-3" />
-          )}
-          <p className="flex justify-between text-lg font-medium">
-            <span>ยอดรวม</span><span>{invalid ? "-" : t.total.toLocaleString()} บาท</span>
-          </p>
-          {!canNext && (
-            <p className="text-sm">
-              {invalid ? "แก้จำนวนที่ไม่ถูกต้องก่อน" : lines.length === 0 ? "เลือกสินค้าอย่างน้อย 1 ชิ้น" : "กรอกที่อยู่จัดส่ง"}
-            </p>
-          )}
-          <button className={primary} disabled={!canNext} onClick={() => go("summary")}>ดูสรุปยอด</button>
-        </section>
-      )}
+        </div>
+        {method === "delivery" && (
+          <textarea className="w-full" placeholder="ที่อยู่จัดส่ง" value={address}
+            onChange={(e) => setAddress(e.target.value)} />
+        )}
+        <p className="text-right text-lg font-bold">ยอดรวม {total.toLocaleString("th-TH")} บาท</p>
+        <button className={primary} disabled={!valid} onClick={() => go(2)}>ดูสรุปยอด</button>
+      </>)}
 
-      {step === "summary" && (
-        <section className="space-y-3">
-          <SummaryCard lines={lines} />
-          <p className="break-words">
-            {method === "pickup" ? "รับที่จุดจำหน่าย" : `จัดส่งที่: ${address}`}
-          </p>
-          <button className={primary} onClick={confirm}>ยืนยันคำสั่งซื้อ</button>
-          <button className="min-h-12 w-full rounded-full border border-cherry text-cherry" onClick={() => go("order")}>
-            แก้ไขรายการ
-          </button>
-        </section>
-      )}
+      {step === 2 && (<>
+        <ul className="rounded-2xl bg-white p-4">
+          {items.map((p) => (<li key={p.id}>{p.name} × {p.n} = {p.n * p.price} บาท</li>))}
+          <li>วิธีรับสินค้า: {methodText}</li>
+          {method === "delivery" && <li className="break-words">ที่อยู่: {address}</li>}
+        </ul>
+        <SummaryCard total={total} />
+        <button className={primary} onClick={confirm}>ยืนยันคำสั่งซื้อ</button>
+        <button className={button} onClick={() => go(1)}>กลับไปแก้ไข</button>
+      </>)}
 
-      {step === "done" && (
-        <section className="space-y-3 text-center">
-          <div className="rounded-2xl bg-white p-6">
-            <p className="text-5xl" aria-hidden>🎁</p>
-            <p className="mt-3">รหัสคำสั่งซื้อ</p>
-            <p className="text-3xl font-medium text-cherry">{code}</p>
-            <p className="mt-3 inline-block rounded-full bg-butter px-4 py-1">สถานะ: รอชำระมัดจำ</p>
-            <p className="mt-3">มัดจำ {t.deposit.toLocaleString()} บาท · คงเหลือ {t.balance.toLocaleString()} บาท</p>
-          </div>
-          <button className={primary} onClick={reset}>สั่งรายการใหม่</button>
-        </section>
-      )}
+      {step === 3 && (<>
+        <div className="rounded-2xl bg-white p-6 text-center">
+          <p className="text-5xl">🎁</p>
+          <p>รหัสคำสั่งซื้อ</p>
+          <p className="text-2xl font-bold">{orderId}</p>
+          <p className="mt-2">สถานะ: รอชำระมัดจำ {calculate(total).deposit} บาท</p>
+          <p>{methodText}</p>
+        </div>
+        <button className={primary} onClick={reset}>สั่งรายการใหม่</button>
+      </>)}
     </main>
   );
 }
